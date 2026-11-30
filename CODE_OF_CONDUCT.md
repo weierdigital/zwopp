@@ -25,7 +25,7 @@ maintainer may edit or remove contributions that break it, and warn or block the
 who made them.
 
 To report a problem, contact the maintainer privately via the
-[maintainer's GitHub profile](https://github.com/cwecode), or use GitHub's *Report content*.
+[maintainer's GitHub profile](https://github.com/weierdigital), or use GitHub's *Report content*.
 Reports are handled confidentially.
 
 This code is based on the [Contributor Covenant](https://www.contributor-covenant.org),

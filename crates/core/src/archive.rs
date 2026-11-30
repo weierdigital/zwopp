@@ -341,7 +341,7 @@ fn readme(exported_by: &str, count: usize) -> String {
          are animated GIFs. |\n\
          | `originals/` | The untouched captures of annotated screenshots. |\n\
          | `annotations/` | Zwopp's annotations as vectors (JSON, see \
-         https://github.com/cwecode/zwopp/blob/main/docs/spec/document-format.md); \
+         https://github.com/weierdigital/zwopp/blob/main/docs/spec/document-format.md); \
          `<name>.assets/` holds images pasted into them. |\n\
          | `screenshots.json` | All screenshots with every field, oldest first. |\n\
          | `screenshots.csv` | The same as a table (UTF-8, comma-separated, tags separated by `; `). |\n\n\

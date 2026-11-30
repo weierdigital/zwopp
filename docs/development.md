@@ -23,7 +23,7 @@ Other distributions: see the [Tauri prerequisites](https://tauri.app/start/prere
 ## Run from source
 
 ```bash
-git clone https://github.com/cwecode/zwopp.git
+git clone https://github.com/weierdigital/zwopp.git
 cd zwopp
 npm install
 npm run dev

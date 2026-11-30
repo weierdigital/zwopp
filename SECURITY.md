@@ -7,7 +7,7 @@ Only the latest release gets security fixes.
 ## Reporting a vulnerability
 
 Please do **not** open a public issue. Report it privately through GitHub instead:
-[Security → Report a vulnerability](https://github.com/cwecode/zwopp/security/advisories/new).
+[Security → Report a vulnerability](https://github.com/weierdigital/zwopp/security/advisories/new).
 
 Describe what an attacker can do, how to reproduce it, and on which OS and version. You get
 an answer within a week. Once a fix is released, the advisory is published and you are

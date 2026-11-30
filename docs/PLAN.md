@@ -350,7 +350,7 @@ eine Datenbank‑Tabelle; nichts blockiert die Oberfläche.
 | **Neubau vs. Beitrag zu ksnip** | ✅ Neubau |
 | **Signing** | ✅ entfällt vorerst: unsignierte Downloads + Start aus dem Quellcode |
 | **Linux‑Mindestversion** | ✅ Ubuntu 24.04 / Debian 13: `xcap` braucht PipeWire ≥ 1.0, CI und Release bauen auf `ubuntu-24.04` |
-| **Repository** | ✅ öffentlich unter `cwecode/zwopp` seit v1.0 |
+| **Repository** | ✅ öffentlich unter `weierdigital/zwopp` seit v1.0 |
 
 ---
 

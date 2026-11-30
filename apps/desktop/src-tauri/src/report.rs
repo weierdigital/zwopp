@@ -11,7 +11,7 @@ use tauri_plugin_opener::OpenerExt;
 /// The log file, in the app's log folder (`tauri-plugin-log`).
 pub const LOG_FILE: &str = "zwopp";
 /// Issues can only be opened here.
-const ISSUES: &str = "https://github.com/cwecode/zwopp/issues/new";
+const ISSUES: &str = "https://github.com/weierdigital/zwopp/issues/new";
 /// The end of the log that goes into a report; a prefilled link must stay
 /// within the length browsers and GitHub accept.
 const LOG_LINES: usize = 40;

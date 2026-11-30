@@ -3,7 +3,7 @@
 // .github/ISSUE_TEMPLATE/*.yml.
 import type { ReportInfo } from "../api";
 
-export const ISSUES = "https://github.com/cwecode/zwopp/issues/new";
+export const ISSUES = "https://github.com/weierdigital/zwopp/issues/new";
 
 export type IssueKind = "bug" | "idea";
 
