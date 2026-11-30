@@ -5,7 +5,14 @@ from its section here, so each release starts with a `## <version>` heading. A p
 on a line of its own (`![…](docs/media/…)`) shows on the release page; the update
 offer in the app leaves it out.
 
-## Unreleased
+## 1.5.0
+
+One top bar for every view, and Zwopp has a new home: github.com/weierdigital/zwopp.
+
+**Coming from 1.4.1 or earlier?** Those versions look for updates at the old address and
+won't find this one. Download 1.5.0 once from the
+[Releases](https://github.com/weierdigital/zwopp/releases) page; from then on updates
+arrive in the app again.
 
 ### Navigation
 
@@ -14,6 +21,14 @@ offer in the app leaves it out.
   **Screenshot** (with its delay ▾) sits right next to it everywhere, also in the library.
 - Light/dark and the settings are at the top right of every view, also in the editor; the
   middle of the bar holds what the view offers (the editor's tools, the library's count).
+
+### General
+
+- Zwopp moved to [github.com/weierdigital/zwopp](https://github.com/weierdigital/zwopp)
+  and its website to [weier.digital/zwopp](https://weier.digital/zwopp/). Updates,
+  *Report a problem* and all links in the app and the docs point there.
+- Security updates of the libraries `url` (RUSTSEC-2026-0592) and `cookie`
+  (RUSTSEC-2026-0594).
 
 ## 1.4.1
 
