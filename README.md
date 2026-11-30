@@ -6,19 +6,19 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/cwecode/zwopp/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/cwecode/zwopp?color=FF6A3D"></a>
-  <a href="https://github.com/cwecode/zwopp/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/cwecode/zwopp/total?color=FFC145"></a>
-  <a href="https://github.com/cwecode/zwopp/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/cwecode/zwopp/ci.yml?branch=main&label=CI"></a>
+  <a href="https://github.com/weierdigital/zwopp/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/weierdigital/zwopp?color=FF6A3D"></a>
+  <a href="https://github.com/weierdigital/zwopp/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/weierdigital/zwopp/total?color=FFC145"></a>
+  <a href="https://github.com/weierdigital/zwopp/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/weierdigital/zwopp/ci.yml?branch=main&label=CI"></a>
   <a href="#download"><img alt="Platforms: Windows, macOS, Linux" src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-3D8BFF"></a>
   <a href="#license"><img alt="License: MIT or Apache-2.0" src="https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-263143"></a>
 </p>
 
 <p align="center">
-  <a href="https://cwecode.github.io/zwopp/">Website</a> ·
+  <a href="https://weier.digital/zwopp/">Website</a> ·
   <a href="#download">Download</a> ·
   <a href="docs/user-guide.md">User guide</a> ·
   <a href="CHANGELOG.md">Changelog</a> ·
-  <a href="https://github.com/cwecode/zwopp/discussions">Discussions</a>
+  <a href="https://github.com/weierdigital/zwopp/discussions">Discussions</a>
 </p>
 
 # Zwopp
@@ -53,13 +53,13 @@ bug reports. Every shot stays in a **library** you can search.
 
 | | Latest version | |
 |---|---|---|
-| **Windows** 10/11 | [**Download for Windows**](https://github.com/cwecode/zwopp/releases/latest/download/Zwopp-windows-x64-setup.exe) | installer, 64-bit |
-| **macOS** | [**Download for Apple silicon**](https://github.com/cwecode/zwopp/releases/latest/download/Zwopp-macos-apple-silicon.dmg) · [Intel](https://github.com/cwecode/zwopp/releases/latest/download/Zwopp-macos-intel.dmg) | M1 or newer · older Macs |
-| **Linux** | [**Download for Linux (AppImage)**](https://github.com/cwecode/zwopp/releases/latest/download/Zwopp-linux-x86_64.AppImage) · [.deb](https://github.com/cwecode/zwopp/releases/latest/download/Zwopp-linux-amd64.deb) · [.rpm](https://github.com/cwecode/zwopp/releases/latest/download/Zwopp-linux-x86_64.rpm) | Ubuntu 24.04, Debian 13 or newer |
+| **Windows** 10/11 | [**Download for Windows**](https://github.com/weierdigital/zwopp/releases/latest/download/Zwopp-windows-x64-setup.exe) | installer, 64-bit |
+| **macOS** | [**Download for Apple silicon**](https://github.com/weierdigital/zwopp/releases/latest/download/Zwopp-macos-apple-silicon.dmg) · [Intel](https://github.com/weierdigital/zwopp/releases/latest/download/Zwopp-macos-intel.dmg) | M1 or newer · older Macs |
+| **Linux** | [**Download for Linux (AppImage)**](https://github.com/weierdigital/zwopp/releases/latest/download/Zwopp-linux-x86_64.AppImage) · [.deb](https://github.com/weierdigital/zwopp/releases/latest/download/Zwopp-linux-amd64.deb) · [.rpm](https://github.com/weierdigital/zwopp/releases/latest/download/Zwopp-linux-x86_64.rpm) | Ubuntu 24.04, Debian 13 or newer |
 
 The first start asks once, since the downloads are not signed: see [Install](#install).
 After that, Zwopp offers new versions itself, and installs them only when you click. All
-files and checksums are on the [Releases](https://github.com/cwecode/zwopp/releases/latest) page.
+files and checksums are on the [Releases](https://github.com/weierdigital/zwopp/releases/latest) page.
 
 ![A click sequence recorded as a GIF with Zwopp](docs/media/demo.gif)
 
@@ -131,7 +131,7 @@ lists what changed.
 `npm install && npm run dev` starts Zwopp from source. Prerequisites, project layout,
 checks and the performance budgets are in [docs/development.md](docs/development.md);
 how to contribute is in [CONTRIBUTING.md](CONTRIBUTING.md). Questions and ideas are welcome
-in [Discussions](https://github.com/cwecode/zwopp/discussions), security problems go
+in [Discussions](https://github.com/weierdigital/zwopp/discussions), security problems go
 privately via [SECURITY.md](SECURITY.md).
 
 ## License

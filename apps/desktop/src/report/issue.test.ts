@@ -12,7 +12,7 @@ const info: ReportInfo = {
 describe("issueUrl", () => {
   it("fills in the bug form", () => {
     const url = new URL(issueUrl("bug", info, true));
-    expect(url.origin + url.pathname).toBe("https://github.com/cwecode/zwopp/issues/new");
+    expect(url.origin + url.pathname).toBe("https://github.com/weierdigital/zwopp/issues/new");
     expect(url.searchParams.get("template")).toBe("bug_report.yml");
     expect(url.searchParams.get("version")).toBe("1.3.0");
     expect(url.searchParams.get("os")).toBe("Windows 11");

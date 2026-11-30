@@ -34,7 +34,7 @@
   "plugins": {
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IERCMEQ4RjE2Nzk4MUQ1MjkKUldRcDFZRjVGbzhOMi8xZHZGcUI0eGZTMHJSQUlmL3BpdEc3TnBzY1NMZ3RIdS9IZnRlQlFzY2sK",
-      "endpoints": ["https://github.com/cwecode/zwopp/releases/latest/download/latest.json"],
+      "endpoints": ["https://github.com/weierdigital/zwopp/releases/latest/download/latest.json"],
       "windows": { "installMode": "passive" }
     }
   },

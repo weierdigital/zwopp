@@ -7,7 +7,7 @@ on macOS use ⌘ for Ctrl and ⌥ for Alt.
 ## Install and first start
 
 Download the file for your system from the
-[Releases](https://github.com/cwecode/zwopp/releases) page:
+[Releases](https://github.com/weierdigital/zwopp/releases) page:
 
 | System | File |
 |---|---|
@@ -254,7 +254,7 @@ unless you tell the Windows uninstaller to delete the app data.
   *System Settings → Privacy & Security*, then restart Zwopp.
 - **Something else:** choose **Report a problem …** in the tray menu or the settings. Zwopp
   shows what it would add (version, system, the last lines of its log without your user
-  name) and opens a filled-in form on [GitHub](https://github.com/cwecode/zwopp/issues);
+  name) and opens a filled-in form on [GitHub](https://github.com/weierdigital/zwopp/issues);
   you check it there and submit it, nothing is sent before. Ideas go the same way with
   **Suggest an idea**. Without a GitHub account, **Copy details** puts the same text on the
   clipboard.

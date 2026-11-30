@@ -19,7 +19,7 @@ Use the first that works:
 3. macOS: `/Applications/Zwopp.app/Contents/MacOS/zwopp`.
 4. Linux: `/usr/bin/zwopp` (deb, rpm), or the AppImage the user downloaded.
 
-If none exists, tell the user Zwopp is not installed (https://github.com/cwecode/zwopp)
+If none exists, tell the user Zwopp is not installed (https://github.com/weierdigital/zwopp)
 instead of guessing.
 
 ## Take a screenshot

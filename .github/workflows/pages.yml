@@ -1,7 +1,7 @@
 name: Pages
 
 # Publishes the landing page (site/) with the pictures from docs/media to
-# GitHub Pages, https://cwecode.github.io/zwopp/.
+# GitHub Pages, https://weier.digital/zwopp/.
 on:
   push:
     branches: [main]

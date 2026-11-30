@@ -24,7 +24,7 @@ signed.
    tauri.conf.json before installing it. This key is not a code-signing certificate: it
    does not silence the warnings of Windows and macOS for the first installation, but it
    makes sure an update comes from the project.
-3. **Where to look:** `https://github.com/cwecode/zwopp/releases/latest/download/latest.json`.
+3. **Where to look:** `https://github.com/weierdigital/zwopp/releases/latest/download/latest.json`.
    GitHub only resolves `latest` for published releases, so a draft is never offered.
 4. **Development builds do not look for updates** (they would replace themselves with the
    installed app), unless `ZWOPP_UPDATE_ENDPOINT` points them at a `latest.json`, e.g. a
