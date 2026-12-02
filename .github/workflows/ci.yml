@@ -7,6 +7,10 @@ on:
   pull_request:
     paths-ignore: ["docs/**", "site/**", "**/*.md"]
 
+# The jobs only read the repository; nothing here writes back.
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true

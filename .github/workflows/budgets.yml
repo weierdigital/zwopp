@@ -27,6 +27,10 @@ on:
     - cron: "17 3 * * *"
   workflow_dispatch:
 
+# The jobs only read the repository; nothing here writes back.
+permissions:
+  contents: read
+
 concurrency:
   group: budgets-${{ github.ref }}
   cancel-in-progress: true
