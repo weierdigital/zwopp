@@ -90,32 +90,8 @@ impl Mosaic {
         {
             return false;
         }
-        if dy != 0 && dx == 0 {
-            learn(&mut self.rows, frame, &last.image, dy, Orientation::Rows);
-            learn_across(
-                &mut self.columns_across,
-                frame,
-                &last.image,
-                dy,
-                Orientation::Columns,
-            );
-        }
-        if dx != 0 && dy == 0 {
-            learn(
-                &mut self.columns,
-                frame,
-                &last.image,
-                dx,
-                Orientation::Columns,
-            );
-            learn_across(
-                &mut self.rows_across,
-                frame,
-                &last.image,
-                dx,
-                Orientation::Rows,
-            );
-        }
+        let before = last.image.clone();
+        self.learn(&before, frame, dx, dy);
         self.frames.push(Placed {
             image: frame.clone(),
             x,
@@ -129,6 +105,29 @@ impl Mosaic {
     /// frames where possible.
     pub fn set_pointer(&mut self, x: u32, y: u32) {
         self.pointer = Some((x as usize, y as usize));
+    }
+
+    /// Learns from two frames `dx`, `dy` apart (a move along one axis
+    /// only) which rows and columns stay in place; also for frames that
+    /// were not added one after the other.
+    pub fn learn(&mut self, before: &RgbaImage, now: &RgbaImage, dx: i64, dy: i64) {
+        if before.dimensions() != now.dimensions() {
+            return;
+        }
+        if dy != 0 && dx == 0 {
+            learn(&mut self.rows, now, before, dy, Orientation::Rows);
+            learn_across(
+                &mut self.columns_across,
+                now,
+                before,
+                dy,
+                Orientation::Columns,
+            );
+        }
+        if dx != 0 && dy == 0 {
+            learn(&mut self.columns, now, before, dx, Orientation::Columns);
+            learn_across(&mut self.rows_across, now, before, dx, Orientation::Rows);
+        }
     }
 
     /// The size of the joined image so far.
@@ -178,22 +177,37 @@ impl Mosaic {
     }
 
     pub fn finish(self) -> RgbaImage {
+        self.finish_within(None, None)
+    }
+
+    /// The joined image, only up to `right` and `bottom` in the page (where
+    /// the first frame's corner is 0, 0) where given: for content that goes
+    /// on empty.
+    pub fn finish_within(self, right: Option<i64>, bottom: Option<i64>) -> RgbaImage {
         let (x0, x1, y0, y1) = self.content();
         let left = self.frames.iter().map(|f| f.x).min().expect("never empty");
         let top = self.frames.iter().map(|f| f.y).min().expect("never empty");
-        let (width, height) = self.size();
+        let (full_width, full_height) = self.size();
+        let limit = |end: Option<i64>, start: i64, full: u32| {
+            end.map_or(full, |end| (end - start).clamp(1, i64::from(full)) as u32)
+        };
+        let width = limit(right, left + x0 as i64, full_width);
+        let height = limit(bottom, top + y0 as i64, full_height);
         let mut image = RgbaImage::from_pixel(width, height, Rgba([0, 0, 0, 0]));
         // How far from its frame's edges each pixel was taken (0: not yet).
         let mut depth = vec![0u64; width as usize * height as usize];
         for frame in &self.frames {
             let (ox, oy) = ((frame.x - left) as usize, (frame.y - top) as usize);
             for cy in y0..y1 {
+                if oy + cy - y0 >= height as usize {
+                    break;
+                }
                 let from_edge_y = (cy - y0).min(y1 - 1 - cy) as u64;
                 let row = (oy + cy - y0) * width as usize;
                 let near_row = self
                     .pointer
                     .is_some_and(|(_, py)| cy.abs_diff(py) <= POINTER_REACH);
-                for cx in x0..x1 {
+                for cx in x0..x1.min((width as usize + x0).saturating_sub(ox)) {
                     let from_edge_x = (cx - x0).min(x1 - 1 - cx) as u64;
                     // Furthest from the nearest edge; on a tie (the outer
                     // rows), furthest from the other one.
@@ -215,8 +229,26 @@ impl Mosaic {
                 }
             }
         }
+        fill_gaps(&mut image, &depth);
         super::fill_corners(&mut image);
         image
+    }
+}
+
+/// Fills what no frame showed – the end of a row that stopped early where
+/// the rows further down went on (data that gets wider further down) –
+/// with the pixel to its left, so the lines of empty cells go on.
+fn fill_gaps(image: &mut RgbaImage, depth: &[u64]) {
+    let width = image.width() as usize;
+    for y in 0..image.height() {
+        let mut last = None;
+        for x in 0..image.width() {
+            if depth[y as usize * width + x as usize] > 0 {
+                last = Some(*image.get_pixel(x, y));
+            } else if let Some(pixel) = last {
+                image.put_pixel(x, y, pixel);
+            }
+        }
     }
 }
 
@@ -451,5 +483,17 @@ mod tests {
                 assert_eq!(p, page.get_pixel(x, y), "pixel {x}, {y}");
             }
         }
+    }
+
+    #[test]
+    fn gaps_go_on_with_the_pixel_to_their_left() {
+        let mut image = RgbaImage::from_pixel(4, 2, Rgba([0, 0, 0, 0]));
+        image.put_pixel(0, 0, Rgba([9, 9, 9, 255]));
+        image.put_pixel(1, 0, Rgba([7, 7, 7, 255]));
+        image.put_pixel(0, 1, Rgba([5, 5, 5, 255]));
+        let depth = [1, 1, 0, 0, 1, 0, 0, 0];
+        fill_gaps(&mut image, &depth);
+        assert_eq!(image.get_pixel(3, 0), &Rgba([7, 7, 7, 255]));
+        assert_eq!(image.get_pixel(3, 1), &Rgba([5, 5, 5, 255]));
     }
 }

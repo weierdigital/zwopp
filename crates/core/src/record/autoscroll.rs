@@ -10,6 +10,7 @@
 //! put right. The platform turns the wheel (see [`Driver`]).
 
 use std::borrow::Cow;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
@@ -35,6 +36,11 @@ const POLL: Duration = Duration::from_millis(25);
 const LONGEST_WAIT: Duration = Duration::from_millis(2000);
 /// Steps in a row that move nothing before an edge counts as reached.
 const STILL_AT_EDGE: u32 = 2;
+/// Kept after the last content where the rest turned out empty.
+const TRIM_MARGIN: i64 = 32;
+/// At each side this much (at most a tenth) is left out when looking for
+/// something new: row numbers that change, a scroll bar.
+const EDGE_BAND: usize = 60;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Axis {
@@ -229,6 +235,10 @@ enum Moved {
     TooFar,
     /// Too far, and not back where it was either.
     Lost,
+    /// Moved on into nothing new (empty cells, or the empty end of the
+    /// last ones): the content ends here. By how far, if that is certain
+    /// (0 if not: a repeating grid gives no reliable shift).
+    Blank(usize),
     Stopped,
     TakenOver,
     Full,
@@ -238,18 +248,28 @@ enum Moved {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Edge {
     Reached,
+    /// Nothing new for a whole region: what follows is empty (the endless
+    /// empty cells of a spreadsheet).
+    Empty,
     Ended(Moved),
 }
 
 /// Scrolls the region through by itself.
 pub fn run(driver: &mut impl Driver) -> Result<Outcome> {
     let first = driver.capture()?;
+    let (width, height) = (i64::from(first.width()), i64::from(first.height()));
     let mut scan = Scan {
         driver,
         last: first.clone(),
         amount: [NOTCH; 2],
         panorama: None,
         full: false,
+        pos: [0; 2],
+        content_end: [height, width],
+        empty_run: [0; 2],
+        content_seen: false,
+        last_down: 0,
+        previous: None,
     };
     // Sideways first: most content only goes down, and the frames of this
     // step show whether it goes sideways too.
@@ -259,6 +279,14 @@ pub fn run(driver: &mut impl Driver) -> Result<Outcome> {
         Moved::Stopped | Moved::Lost => Ok(Outcome::Done(first)),
         Moved::TakenOver => Ok(Outcome::Manual(Panorama::new(&first))),
         Moved::Nothing | Moved::Full => scan.down(&first),
+        // Sideways there are only empty cells: back, and only down.
+        Moved::Blank(_) => {
+            scan.driver.scroll(Axis::Horizontal, -NOTCH);
+            let start = scan.settle()?;
+            scan.last = start.clone();
+            scan.pos = [0; 2];
+            scan.down(&start)
+        }
     }
 }
 
@@ -271,6 +299,20 @@ struct Scan<'a, D: Driver> {
     /// While going down: gets every frame, also those of the scrolling.
     panorama: Option<Panorama>,
     full: bool,
+    /// Where the last frame lies in the page (down, right); the first one
+    /// at 0, 0.
+    pos: [i64; 2],
+    /// How far down and right something was seen in the page.
+    content_end: [i64; 2],
+    /// How far it went forward along each axis without anything new.
+    empty_run: [usize; 2],
+    /// Something new was seen since this was last cleared.
+    content_seen: bool,
+    /// The last step down.
+    last_down: usize,
+    /// The frame before the last step and how far that step went (down,
+    /// right), to learn from.
+    previous: Option<(RgbaImage, [i64; 2])>,
 }
 
 impl<D: Driver> Scan<'_, D> {
@@ -292,13 +334,19 @@ impl<D: Driver> Scan<'_, D> {
             Edge::Ended(Moved::TakenOver) => Outcome::Manual(panorama),
             // The wheel did nothing here: perhaps it scrolls by hand.
             Edge::Reached if !moved_any => Outcome::Manual(panorama),
+            Edge::Empty => {
+                Outcome::Done(panorama.finish_until(self.trimmed(Axis::Vertical) as u32))
+            }
             _ => Outcome::Done(panorama.finish()),
         })
     }
 
     /// Content that also goes sideways, `shift` already scrolled right from
-    /// `first` to the last frame.
+    /// `first` to the last frame. Each row is scanned from the left edge to
+    /// the right until it ends or turns empty, then it goes back to the left
+    /// edge without looking and a step down.
     fn grid(&mut self, first: &RgbaImage, shift: usize) -> Result<Outcome> {
+        let height = self.last.height() as usize;
         let mut mosaic = Mosaic::new(first);
         if let Some((x, y)) = self.driver.pointer() {
             mosaic.set_pointer(x, y);
@@ -306,51 +354,110 @@ impl<D: Driver> Scan<'_, D> {
         if shift > 0 {
             mosaic.push(&self.last, shift as i64, 0);
         }
-        let mut place = |scan: &mut Self, axis: Axis, forward: bool, shift: usize| {
-            let delta = if forward {
-                shift as i64
-            } else {
-                -(shift as i64)
-            };
-            let (dx, dy) = match axis {
-                Axis::Horizontal => (delta, 0),
-                Axis::Vertical => (0, delta),
-            };
+        // Where the last frame given to the mosaic lies.
+        let mut pushed = self.pos;
+        let mut place = |scan: &mut Self| {
+            let (dy, dx) = (scan.pos[0] - pushed[0], scan.pos[1] - pushed[1]);
+            // A new row starts away from the frame added last: learn which
+            // rows stay in place from the step down itself.
+            if dx != 0
+                && dy != 0
+                && let Some((before, [step_y, step_x])) = &scan.previous
+            {
+                mosaic.learn(before, &scan.last, *step_x, *step_y);
+            }
             let fits = mosaic.push(&scan.last, dx, dy);
+            if fits {
+                pushed = scan.pos;
+            }
             let (width, height) = mosaic.size();
             scan.driver.progress(width, height);
             fits
         };
-        // To the left edge first, so every row starts there.
-        let mut forward = false;
-        loop {
-            match self.along(Axis::Horizontal, forward, |scan, shift| {
-                place(scan, Axis::Horizontal, forward, shift)
-            })? {
+        let mut trim = [false; 2];
+        // To the left edge first, with what lies left of where it started.
+        let mut ended = matches!(
+            self.along(Axis::Horizontal, false, |scan, _| place(scan))?,
+            Edge::Ended(_)
+        );
+        let left = self.pos[1];
+        let mut empty_rows = 0;
+        self.content_seen = true;
+        while !ended {
+            self.empty_run[1] = 0;
+            match self.along(Axis::Horizontal, true, |scan, _| place(scan))? {
                 Edge::Reached => {}
+                Edge::Empty => trim[1] = true,
                 Edge::Ended(_) => break,
             }
-            if forward {
-                // A row is done: one step down to the next.
-                if self.next_row(&mut place)?.is_some() {
+            // Rows without anything new for a whole region: the rest is empty.
+            if self.content_seen {
+                empty_rows = 0;
+            } else {
+                empty_rows += self.last_down;
+                if empty_rows >= height {
+                    trim[0] = true;
                     break;
                 }
             }
-            forward = !forward;
+            if self.back_to_left_edge()?.is_some() {
+                break;
+            }
+            self.pos[1] = left;
+            self.content_seen = false;
+            match self.next_row(&mut place)? {
+                None => {}
+                Some(how) => {
+                    trim[0] |= matches!(how, Moved::Blank(_));
+                    ended = true;
+                }
+            }
         }
-        Ok(Outcome::Done(mosaic.finish()))
+        let right = trim[1].then(|| self.trimmed(Axis::Horizontal));
+        let bottom = trim[0].then(|| self.trimmed(Axis::Vertical));
+        Ok(Outcome::Done(mosaic.finish_within(right, bottom)))
+    }
+
+    /// Where the page is cut off along `axis` after it turned empty: a little
+    /// after the last content.
+    fn trimmed(&self, axis: Axis) -> i64 {
+        self.content_end[axis.index()] + TRIM_MARGIN
+    }
+
+    /// Scrolls quickly to the left edge, without measuring; `Some` if the
+    /// scan ends here.
+    fn back_to_left_edge(&mut self) -> Result<Option<Moved>> {
+        let mut idle = 0;
+        loop {
+            if self.driver.stopped() {
+                return Ok(Some(Moved::Stopped));
+            }
+            if self.driver.taken_over() {
+                return Ok(Some(Moved::TakenOver));
+            }
+            self.driver.scroll(Axis::Horizontal, -MAX_AMOUNT);
+            let now = self.settle()?;
+            let still = barely_differs(&self.last, &now);
+            self.last = now;
+            if still {
+                idle += 1;
+                if idle >= STILL_AT_EDGE {
+                    return Ok(None);
+                }
+            } else {
+                idle = 0;
+            }
+        }
     }
 
     /// One step down between two rows; `Some` if the scan ends here.
-    fn next_row(
-        &mut self,
-        place: &mut impl FnMut(&mut Self, Axis, bool, usize) -> bool,
-    ) -> Result<Option<Moved>> {
+    fn next_row(&mut self, place: &mut impl FnMut(&mut Self) -> bool) -> Result<Option<Moved>> {
         let mut idle = 0;
         loop {
             match self.step(Axis::Vertical, true)? {
                 Moved::By(shift) => {
-                    return Ok((!place(self, Axis::Vertical, true, shift)).then_some(Moved::Full));
+                    self.last_down = shift;
+                    return Ok((!place(self)).then_some(Moved::Full));
                 }
                 Moved::Nothing => {
                     idle += 1;
@@ -364,14 +471,19 @@ impl<D: Driver> Scan<'_, D> {
         }
     }
 
-    /// Steps along `axis` until the edge; `placed` gets each shift and says
-    /// whether it still fits.
+    /// Steps along `axis` until the edge, or until a whole region went by
+    /// without anything new; `placed` gets each shift and says whether it
+    /// still fits.
     fn along(
         &mut self,
         axis: Axis,
         forward: bool,
         mut placed: impl FnMut(&mut Self, usize) -> bool,
     ) -> Result<Edge> {
+        let size = match axis {
+            Axis::Vertical => self.last.height(),
+            Axis::Horizontal => self.last.width(),
+        } as usize;
         let mut idle = 0;
         loop {
             match self.step(axis, forward)? {
@@ -379,6 +491,9 @@ impl<D: Driver> Scan<'_, D> {
                     idle = 0;
                     if !placed(self, shift) {
                         return Ok(Edge::Ended(Moved::Full));
+                    }
+                    if forward && self.empty_run[axis.index()] >= size {
+                        return Ok(Edge::Empty);
                     }
                 }
                 Moved::Nothing => {
@@ -388,6 +503,13 @@ impl<D: Driver> Scan<'_, D> {
                     }
                 }
                 Moved::TooFar => {}
+                Moved::Blank(shift) => {
+                    // Still shows the empty end of the last cells.
+                    if shift > 0 && !placed(self, shift) {
+                        return Ok(Edge::Ended(Moved::Full));
+                    }
+                    return Ok(Edge::Empty);
+                }
                 other => return Ok(Edge::Ended(other)),
             }
         }
@@ -409,7 +531,14 @@ impl<D: Driver> Scan<'_, D> {
         if self.full {
             return Ok(Moved::Full);
         }
-        match measure(&self.last, &now, axis, forward) {
+        let shift = measure(&self.last, &now, axis, forward);
+        if forward && shift != Some(0) && shows_nothing_new(&self.last, &now, axis) {
+            let shift = shift.unwrap_or(0);
+            self.pos[i] += shift as i64;
+            self.last = now;
+            return Ok(Moved::Blank(shift));
+        }
+        match shift {
             Some(0) => {
                 self.last = now;
                 // Some apps only scroll by whole notches.
@@ -426,7 +555,18 @@ impl<D: Driver> Scan<'_, D> {
                 let target = size * TARGET_HUNDREDTHS / 100;
                 let next = (target as i64 * i64::from(amount) / shift as i64) as i32;
                 self.amount[i] = next.clamp(MIN_AMOUNT, MAX_AMOUNT);
-                self.last = now;
+                let signed_shift = if forward {
+                    shift as i64
+                } else {
+                    -(shift as i64)
+                };
+                self.pos[i] += signed_shift;
+                if forward {
+                    self.note_content(axis, &now, shift);
+                }
+                let mut step = [0; 2];
+                step[i] = signed_shift;
+                self.previous = Some((std::mem::replace(&mut self.last, now), step));
                 Ok(Moved::By(shift))
             }
             None => {
@@ -471,6 +611,71 @@ impl<D: Driver> Scan<'_, D> {
         }
         Ok(frame)
     }
+
+    /// Notes whether the rows that came in with the last step forward (from
+    /// `self.last` to `now`, `shift` apart) show anything new.
+    fn note_content(&mut self, axis: Axis, now: &RgbaImage, shift: usize) {
+        let i = axis.index();
+        let (before, after) = oriented(&self.last, now, axis);
+        match new_content(&before, &after, shift) {
+            Some(row) => {
+                let end = self.pos[i] + row as i64 + 1;
+                self.content_end[i] = self.content_end[i].max(end);
+                // Across the step, the whole frame may hold it.
+                let j = 1 - i;
+                let across = self.pos[j] + i64::from(after.width());
+                self.content_end[j] = self.content_end[j].max(across);
+                self.empty_run[i] = 0;
+                self.content_seen = true;
+            }
+            None => self.empty_run[i] += shift,
+        }
+    }
+}
+
+/// The frames turned so that `axis` goes down.
+fn oriented<'a>(
+    before: &'a RgbaImage,
+    now: &'a RgbaImage,
+    axis: Axis,
+) -> (Cow<'a, RgbaImage>, Cow<'a, RgbaImage>) {
+    match axis {
+        Axis::Vertical => (Cow::Borrowed(before), Cow::Borrowed(now)),
+        Axis::Horizontal => (Cow::Owned(transpose(before)), Cow::Owned(transpose(now))),
+    }
+}
+
+/// The last of the bottom `shift` rows of `now` that shows something new:
+/// a row not in `before` and not repeated among those rows (empty cells and
+/// grid lines repeat), judged without a band at each side (row numbers, a
+/// scroll bar). `None` if they show nothing new.
+fn new_content(before: &RgbaImage, now: &RgbaImage, shift: usize) -> Option<usize> {
+    let (width, height) = (now.width() as usize, now.height() as usize);
+    let band = (width / 10).min(EDGE_BAND);
+    if shift == 0 || width <= 2 * band {
+        return height.checked_sub(1);
+    }
+    let stride = width * 4;
+    let middle = |image: &'_ RgbaImage, y: usize| -> Vec<u8> {
+        image.as_raw()[y * stride + band * 4..y * stride + (width - band) * 4].to_vec()
+    };
+    let known: HashSet<Vec<u8>> = (0..height).map(|y| middle(before, y)).collect();
+    let incoming = height.saturating_sub(shift)..height;
+    let mut seen: HashMap<Vec<u8>, usize> = HashMap::new();
+    for y in incoming.clone() {
+        *seen.entry(middle(now, y)).or_default() += 1;
+    }
+    incoming.rev().find(|&y| {
+        let row = middle(now, y);
+        !known.contains(&row) && seen.get(&row) == Some(&1)
+    })
+}
+
+/// `now` shows nothing that `before` did not, or that it does not repeat
+/// itself: only empty cells and grid lines.
+fn shows_nothing_new(before: &RgbaImage, now: &RgbaImage, axis: Axis) -> bool {
+    let (before, now) = oriented(before, now, axis);
+    new_content(&before, &now, now.height() as usize).is_none()
 }
 
 /// How far the content moved from `before` to `now` along `axis`, forward
@@ -479,10 +684,7 @@ fn measure(before: &RgbaImage, now: &RgbaImage, axis: Axis, forward: bool) -> Op
     if barely_differs(before, now) {
         return Some(0);
     }
-    let (before, now): (Cow<RgbaImage>, Cow<RgbaImage>) = match axis {
-        Axis::Vertical => (Cow::Borrowed(before), Cow::Borrowed(now)),
-        Axis::Horizontal => (Cow::Owned(transpose(before)), Cow::Owned(transpose(now))),
-    };
+    let (before, now) = oriented(before, now, axis);
     if forward {
         find_shift(&before, &now)
     } else {
@@ -642,5 +844,52 @@ mod tests {
         let page = page(100, 80);
         let mut window = Window::new(page, (100, 80), 80);
         assert!(matches!(run(&mut window).unwrap(), Outcome::Manual(_)));
+    }
+
+    /// A spreadsheet: data in the top left `data` corner, then empty cells
+    /// with grid lines without end; the first 8 columns are row numbers.
+    fn sheet(width: u32, height: u32, data: (u32, u32)) -> RgbaImage {
+        RgbaImage::from_fn(width, height, |x, y| {
+            if x < 8 {
+                Rgba([(y / 10 % 251) as u8, (y / 2510) as u8, 200, 255])
+            } else if x < data.0 && y < data.1 {
+                Rgba([(x % 251) as u8, (y % 251) as u8, 100, 255])
+            } else if y % 10 == 0 || x % 40 == 0 {
+                Rgba([200, 200, 200, 255])
+            } else {
+                Rgba([255, 255, 255, 255])
+            }
+        })
+    }
+
+    #[test]
+    fn an_endless_sheet_stops_after_its_data() {
+        let sheet = sheet(120, 8000, (120, 700));
+        let mut window = Window::new(sheet.clone(), (120, 150), 83);
+        let joined = done(run(&mut window).unwrap());
+        // The data and a little of the empty cells, not 8000 rows.
+        assert_eq!(joined.height(), 700 + TRIM_MARGIN as u32);
+        assert_same(
+            &joined,
+            &image::imageops::crop_imm(&sheet, 0, 0, 120, 732).to_image(),
+        );
+    }
+
+    #[test]
+    fn an_endless_sheet_both_ways_stops_after_its_data() {
+        let sheet = sheet(3000, 4000, (300, 400));
+        let mut window = Window::new(sheet.clone(), (160, 120), 60);
+        let joined = done(run(&mut window).unwrap());
+        let (width, height) = joined.dimensions();
+        // At most a region past the data (a grid line seen first may count
+        // as new once).
+        assert!((300..=300 + 160).contains(&width), "width {width}");
+        assert!((400..=400 + 120 + 32).contains(&height), "height {height}");
+        assert!(window.scrolls < 300, "{} scrolls", window.scrolls);
+        let data = image::imageops::crop_imm(&joined, 0, 0, 300, 400).to_image();
+        assert_same(
+            &data,
+            &image::imageops::crop_imm(&sheet, 0, 0, 300, 400).to_image(),
+        );
     }
 }
