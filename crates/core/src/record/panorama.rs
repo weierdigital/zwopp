@@ -11,7 +11,7 @@
 //! Columns at the sides that do not move with the content (a scroll bar, a
 //! fixed sidebar) are cut off.
 
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 
 use image::RgbaImage;
 
@@ -50,6 +50,8 @@ const VERIFIED_HUNDREDTHS: usize = 90;
 /// Frames kept for voting. A row leaves the vote when it can no longer be
 /// seen; this only bounds the memory.
 const MAX_FRAMES: usize = 6;
+/// Rows next to a fixed header or footer that its shadow may darken.
+const SHADOW: usize = 12;
 /// A new frame is placed against this many of the latest frames.
 const REFERENCES: usize = 3;
 
@@ -92,8 +94,10 @@ pub struct Panorama {
     /// Per row of the region: in how many compared pairs it stood still
     /// while the content moved (a fixed header or footer).
     still_rows: Vec<u32>,
-    /// ... and in how many it clearly moved along with the content.
+    /// ... in how many it clearly moved along with the content ...
     moving_rows: Vec<u32>,
+    /// ... and in how many it looked the same either way (a plain row).
+    plain_rows: Vec<u32>,
     pairs: u32,
 }
 
@@ -115,6 +119,7 @@ impl Panorama {
             columns: vec![Column::default(); width],
             still_rows: vec![0; height],
             moving_rows: vec![0; height],
+            plain_rows: vec![0; height],
             pairs: 0,
         }
     }
@@ -220,6 +225,39 @@ impl Panorama {
 
     /// The panorama: the fixed header once, the page, the fixed footer once,
     /// without the columns at the sides that do not move with the content.
+    /// Like [`Panorama::finish`], with the page only down to row `end` (and
+    /// the fixed footer below it): for content that goes on empty.
+    pub fn finish_until(self, end: u32) -> RgbaImage {
+        let footer = if self.body_start.is_some() {
+            self.trailing_still_rows().min(self.height / 4)
+        } else {
+            0
+        };
+        let frame_height = self.height;
+        let image = self.finish();
+        let (width, height) = (image.width() as usize, image.height() as usize);
+        let end = end as usize;
+        if height <= end + footer {
+            return image;
+        }
+        let stride = width * 4;
+        let raw = image.as_raw();
+        // Empty rows look alike from frame to frame, as if they stood still:
+        // footer rows that repeat a row of the content are empty rows.
+        let band = (width / 10).min(60) * 4;
+        let middle = |y: usize| &raw[y * stride + band..(y + 1) * stride - band];
+        let seen: HashSet<&[u8]> = (end.saturating_sub(frame_height)..end)
+            .map(middle)
+            .collect();
+        let repeated = (height - footer..height)
+            .take_while(|&y| seen.contains(middle(y)))
+            .count();
+        let footer = footer - repeated;
+        let mut pixels = raw[..end * stride].to_vec();
+        pixels.extend_from_slice(&raw[(height - footer) * stride..]);
+        RgbaImage::from_raw(width as u32, (end + footer) as u32, pixels).expect("whole rows")
+    }
+
     pub fn finish(mut self) -> RgbaImage {
         let Some(start) = self.body_start else {
             return self.first;
@@ -238,8 +276,9 @@ impl Panorama {
         let rows = rows.min(MAX_PANORAMA_HEIGHT as usize);
         pixels.truncate(rows * stride);
 
-        let image = RgbaImage::from_raw(self.width as u32, rows as u32, pixels)
+        let mut image = RgbaImage::from_raw(self.width as u32, rows as u32, pixels)
             .expect("the panorama holds whole rows");
+        super::fill_corners(&mut image);
         let (left, right) = self.content_columns(&image, start..start + self.body_rows());
         if (left, right) == (0, self.width) {
             image
@@ -321,8 +360,10 @@ impl Panorama {
             let still = same_place * 100 >= self.width * 95
                 && (row_moved.is_none() || moved_along * 10 < self.width * 9);
             self.still_rows[r] += u32::from(still);
-            self.moving_rows[r] +=
-                u32::from(same_place * 100 < self.width * 95 && moved_along * 10 >= self.width * 9);
+            let moved = moved_along * 10 >= self.width * 9;
+            let stayed = same_place * 100 >= self.width * 95;
+            self.moving_rows[r] += u32::from(!stayed && moved);
+            self.plain_rows[r] += u32::from(stayed && moved);
         }
         self.pairs += 1;
     }
@@ -331,7 +372,8 @@ impl Panorama {
     /// (a header's empty part) looks the same either way; it only counts as
     /// moving once it was seen to.
     fn is_still_row(&self, r: usize) -> bool {
-        self.pairs > 0 && (self.moving_rows[r] == 0 || self.still_rows[r] > self.moving_rows[r])
+        let (still, moving) = (self.still_rows[r], self.moving_rows[r]);
+        still > moving || (moving == 0 && self.plain_rows[r] > 0)
     }
 
     fn leading_still_rows(&self) -> usize {
@@ -385,7 +427,28 @@ impl Panorama {
                 .copied()
                 .filter(|&(_, r)| !self.is_still_row(r))
                 .collect();
-            let sightings = if moving.is_empty() && forced {
+            // Right under a fixed header or over a fixed footer, its shadow
+            // or edge may lie on the content: those sightings only count
+            // where there are no others.
+            let clear: Vec<_> = moving
+                .iter()
+                .copied()
+                .filter(|&(_, r)| r >= header + SHADOW && r + SHADOW < self.height - footer)
+                .collect();
+            let sightings = if !clear.is_empty() {
+                clear
+            } else if !moving.is_empty() {
+                // Only seen in the shadow (rows right under the header in
+                // the first frame): where it is furthest from it.
+                let bottom = self.height - footer;
+                let distance =
+                    |r: usize| r.saturating_sub(header).min(bottom.saturating_sub(r + 1));
+                let furthest = moving.iter().map(|&(_, r)| distance(r)).max();
+                moving
+                    .into_iter()
+                    .filter(|&(_, r)| Some(distance(r)) == furthest)
+                    .collect()
+            } else if forced {
                 all
             } else {
                 moving
@@ -538,7 +601,7 @@ impl Row {
 
 /// How far the content moved up from `before` to `now`, judged by the
 /// columns that changed and the rows between those that stayed in place.
-fn find_shift(before: &RgbaImage, now: &RgbaImage) -> Option<usize> {
+pub(super) fn find_shift(before: &RgbaImage, now: &RgbaImage) -> Option<usize> {
     let columns = moving_columns(before, now);
     let rows_now = rows(now, &columns);
     let rows_before = rows(before, &columns);
@@ -636,31 +699,40 @@ fn mix(mut hash: u64, bytes: &[u8]) -> u64 {
 }
 
 /// How far the rows from `top` (`band` of them) moved up between `before`
-/// and `now`: the smallest shift with the most matching rows. `active`
+/// and `now`: the shift whose overlap matches best. `active`
 /// stripes take part.
 fn shift(now: &[Row], before: &[Row], top: usize, band: usize, active: usize) -> Option<usize> {
     let min_overlap = MIN_OVERLAP.max(band / 8);
-    let mut best: Option<(usize, usize)> = None;
+    // (shift, rows matching in full, overlap, of these not plain)
+    let mut best: Option<(usize, usize, usize, usize)> = None;
     for shift in 1..band {
         let overlap = band - shift;
         if overlap < min_overlap {
             break;
         }
-        let (mut matching, mut distinct) = (0, 0);
+        let (mut matching, mut full, mut distinct) = (0, 0, 0);
         for (row, earlier) in now[top..top + overlap].iter().zip(&before[top + shift..]) {
             // Stripes without moving columns are 0 on both sides and match.
             let stripes = row.matching_stripes(earlier) - (STRIPES - active);
             matching += stripes;
+            full += usize::from(stripes == active);
             distinct += usize::from(stripes == active && !row.plain);
         }
+        // The largest share of rows matching in full wins, then the most
+        // that are not plain: over a repeating grid with a little text, a
+        // wrong small shift matches many grid rows but not the text.
+        let better = best.is_none_or(|(_, best_full, best_overlap, most)| {
+            let (share, best_share) = (full * best_overlap, best_full * overlap);
+            share > best_share || (share == best_share && distinct > most)
+        });
         if matching * 10 >= overlap * active * MATCHING_TENTHS
             && distinct >= MIN_DISTINCT_ROWS
-            && best.is_none_or(|(_, most)| distinct > most)
+            && better
         {
-            best = Some((shift, distinct));
+            best = Some((shift, full, overlap, distinct));
         }
     }
-    best.map(|(shift, _)| shift)
+    best.map(|(shift, ..)| shift)
 }
 
 #[cfg(test)]
@@ -891,6 +963,46 @@ mod tests {
         assert_eq!(joined.height(), 400);
         for y in 2..400 {
             assert_eq!(joined.get_pixel(20, y), page.get_pixel(20, y), "row {y}");
+        }
+    }
+
+    #[test]
+    fn the_shadow_of_a_fixed_header_does_not_get_in() {
+        let page = page(40, 600);
+        // A header of 10 rows whose shadow darkens the 3 rows below it;
+        // scrolled slowly at first, as when a scroll starts.
+        let view = |scroll: u32| {
+            RgbaImage::from_fn(40, 100, |x, y| {
+                if y < 10 {
+                    Rgba([255, 0, 0, if x % 2 == 0 { 255 } else { 254 }])
+                } else {
+                    let p = page.get_pixel(x, scroll + y).0;
+                    if y < 13 {
+                        Rgba([p[0] / 2, p[1] / 2, p[2] / 2, 255])
+                    } else {
+                        Rgba(p)
+                    }
+                }
+            })
+        };
+        let scrolls = [
+            0, 1, 2, 3, 5, 8, 12, 20, 40, 80, 120, 160, 200, 240, 280, 320, 360, 400, 440, 480, 500,
+        ];
+        let mut panorama = Panorama::new(&view(0));
+        for &scroll in &scrolls[1..] {
+            let step = panorama.push(&view(scroll));
+            assert_ne!(step, Step::Lost, "scroll {scroll}");
+        }
+        let joined = panorama.finish();
+        assert_eq!(joined.height(), 600);
+        for y in 13..587 {
+            for x in 0..40 {
+                assert_eq!(
+                    joined.get_pixel(x, y),
+                    page.get_pixel(x, y),
+                    "pixel {x}, {y}"
+                );
+            }
         }
     }
 }

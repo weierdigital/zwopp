@@ -9,6 +9,12 @@ offer in the app leaves it out.
 
 ### Panorama
 
+- **Scrolls by itself (Windows):** after you select the area, Zwopp scrolls it to the end
+  on its own, in steps that always overlap. Content wider and longer than the area – a
+  big table, a map, a diagram – is scanned row by row like a lawn mower and joined into
+  one image; content that only goes sideways works too. In a spreadsheet, in any app, it
+  stops a little after the last filled cells instead of running through the endless empty
+  ones. Move the mouse to take over.
 - **Reliable at any scrolling speed:** Zwopp now uses every frame, also while a page
   scrolls smoothly, and checks each join pixel by pixel. Fast scrolling, continuous
   scrolling and pages with a spinner or blinking cursor no longer get lost, and rows are

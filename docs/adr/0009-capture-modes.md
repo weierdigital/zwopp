@@ -33,11 +33,48 @@ same way: pick an area of the screen.
    several heights of the area; each pixel takes the value most sightings agree on, and
    a row is joined for good once it was seen alike at two heights, or when it scrolls
    out of sight (best guess). Things that do not move with the content – a window's
-   rounded corner, a floating button, a spinner – are outvoted that way. Rows of the area
-   that never move with the content are a fixed header or footer and appear once;
+   rounded corner, a floating button, a spinner – are outvoted that way. Sightings in the 12 rows
+   next to a fixed header or footer, where its shadow or edge may lie on the content,
+   only count where there are no others, and then the one furthest from it. Rows of the
+   area that never move with the content are a fixed header or footer and appear once;
    columns at the sides that do not (a scroll bar, a fixed sidebar) are cut off, a plain
    margin of the page next to the content stays. The bar only says "scrolled too far"
-   after four refused frames in a row. Only scrolling down; up to 30 000 px.
+   after four refused frames in a row. Only scrolling down; up to 30 000 px. Where a row
+   at the top or bottom is plain inside, its ends take that colour, so a window's rounded
+   corners do not show at the corners of the image.
+7. **Auto-scroll is the default** (`record::autoscroll`, Windows for now; elsewhere the
+   user scrolls by hand as before). The pointer is put in the middle of the area and the
+   wheel turned with `SendInput`; after each step Zwopp waits until two frames in a row
+   hardly differ, measures the shift and sizes the next step to move about 45 % of the
+   area. A step without an overlap is undone and the steps get smaller; two steps that
+   move nothing mean the edge. A first step sideways shows the direction: content that
+   only goes down is joined by `Panorama` from every frame, so moving the mouse hands
+   over to scrolling by hand without a seam; content that also goes sideways is scanned
+   like a lawn mower (to the left edge, a row to the right, a step down, back) and joined
+   by `record::Mosaic` at the measured places, each pixel from the frame where it lies
+   furthest from the edges and away from the pointer's row and column (hover effects).
+   Rows and columns that stay while the content moves (fixed header, sidebar, scroll
+   bars) are left out there, up to 30 000 px a side. Moving the mouse ends it. The
+   pointer goes back where it was.
+8. **Content that never ends** (a spreadsheet's empty cells, in any app): after each step
+   forward Zwopp looks for something new in the rows that came in – a row not in the
+   frame before and not repeated among them, judged without a band of 60 px (at most a
+   tenth) at each side, where row numbers and scroll bars change. A whole region without
+   anything new ends that direction, and the image is cut 32 px after the last content.
+   A step into nothing new at all ends that direction too; its frame is still added
+   where the shift is certain (the empty end of the last cells), not where a repeating
+   grid leaves it open. Empty rows look alike from frame to frame as if they stood still,
+   so rows at the bottom that repeat a row of the content are not kept as a footer. In the grid scan every row starts at the left
+   edge and goes right until its end or until it turns empty, so data that gets wider
+   further down is not missed; it goes back without looking, and rows without anything
+   new for a whole region end the scan. Where a row stopped earlier than the rows below
+   it (data that gets wider further down), the rest of it goes on with the pixel to its
+   left, so the lines of the empty cells go on. The step down to the next row starts
+   elsewhere than the frame added last, so which rows stay in place (a scroll bar) is
+   learned from that step itself. Where the first step sideways only shows empty
+   cells, Zwopp goes back and only scrolls down. The shift between two frames is the one
+   whose overlap matches in the largest share of rows (not the most rows), so a few lines
+   of text over a repeating grid are not placed one grid row off.
 4. **GIFs** (`record::GifRecorder`, `gif` crate): each frame stores only the rectangle
    that changed, identical frames lengthen the previous one; encoding runs on its own
    thread and frames that do not fit into its queue are skipped. The mouse pointer is

@@ -22,15 +22,15 @@ export function RecorderBar() {
   const t = useT();
   const [progress, setProgress] = useState<RecordingProgress>();
   const [shortcut, setShortcut] = useState("");
-  /** The panorama's height before anything was scrolled: the area's own. */
-  const startHeight = useRef<number | undefined>(undefined);
+  /** The panorama's size before anything was scrolled: the area's own. */
+  const startSize = useRef<{ width: number; height: number } | undefined>(undefined);
 
   useEffect(() => {
     captureShortcut()
       .then((s) => setShortcut(s ? formatAccelerator(t, s) : ""))
       .catch(() => {});
     const unlisten = listen<RecordingProgress>("recording:progress", (e) => {
-      startHeight.current ??= e.payload.height;
+      startSize.current ??= { width: e.payload.width, height: e.payload.height };
       setProgress(e.payload);
     });
     return () => void unlisten.then((fn) => fn());
@@ -38,6 +38,9 @@ export function RecorderBar() {
 
   const mode: RecordingMode = progress?.mode ?? "panorama";
   const text = t.capture.recording;
+  /** The size so far: the height, and the width too once it grew sideways. */
+  const sizeText = (p: RecordingProgress) =>
+    p.width > (startSize.current?.width ?? p.width) ? text.size(p.width, p.height) : text.pixels(p.height);
   const status = !progress
     ? ""
     : progress.full
@@ -47,9 +50,11 @@ export function RecorderBar() {
       : mode === "panorama"
         ? progress.lost
           ? text.lost
-          : progress.height > (startHeight.current ?? 0)
-            ? text.pixels(progress.height)
-            : text.scroll
+          : progress.auto
+            ? text.auto(sizeText(progress))
+            : progress.height > (startSize.current?.height ?? 0)
+              ? sizeText(progress)
+              : text.scroll
         : "";
 
   return (
