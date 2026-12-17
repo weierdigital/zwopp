@@ -5,7 +5,9 @@ from its section here, so each release starts with a `## <version>` heading. A p
 on a line of its own (`![…](docs/media/…)`) shows on the release page; the update
 offer in the app leaves it out.
 
-## Unreleased
+## 1.6.0
+
+Crop and extend a screenshot right at its frame, like in a paint program.
 
 ### Editor
 
@@ -13,6 +15,11 @@ offer in the app leaves it out.
   around the screenshot. An edge pulled inwards cuts that part off, an edge pulled
   outwards adds transparent space; the image itself is never scaled. Documents saved with
   this version use format version 4, which Zwopp 1.5.0 and older cannot edit.
+
+### General
+
+- Security update of the library `serde_json` (RUSTSEC-2026-0649), and updated libraries
+  throughout.
 
 ## 1.5.0
 

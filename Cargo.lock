@@ -7778,7 +7778,7 @@ dependencies = [
 
 [[package]]
 name = "zwopp"
-version = "1.5.0"
+version = "1.6.0"
 dependencies = [
  "chrono",
  "dirs 7.0.0",
@@ -7806,7 +7806,7 @@ dependencies = [
 
 [[package]]
 name = "zwopp-cli"
-version = "1.5.0"
+version = "1.6.0"
 dependencies = [
  "clap",
  "dirs 7.0.0",
@@ -7819,7 +7819,7 @@ dependencies = [
 
 [[package]]
 name = "zwopp-core"
-version = "1.5.0"
+version = "1.6.0"
 dependencies = [
  "chrono",
  "crc32fast",
