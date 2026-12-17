@@ -5,6 +5,15 @@ from its section here, so each release starts with a `## <version>` heading. A p
 on a line of its own (`![…](docs/media/…)`) shows on the release page; the update
 offer in the app leaves it out.
 
+## Unreleased
+
+### Editor
+
+- **Crop and extend like in a paint program:** drag the small squares on the dashed frame
+  around the screenshot. An edge pulled inwards cuts that part off, an edge pulled
+  outwards adds transparent space; the image itself is never scaled. Documents saved with
+  this version use format version 4, which Zwopp 1.5.0 and older cannot edit.
+
 ## 1.5.0
 
 One top bar for every view, and Zwopp has a new home: github.com/weierdigital/zwopp.
