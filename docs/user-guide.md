@@ -62,8 +62,10 @@ The bar at the bottom of the screen switches the **mode** (also with ← / → o
 
 - **Screenshot:** as described here.
 - **Panorama:** for content longer than the screen, e.g. a web page or a chat. Select the
-  area that scrolls, then scroll down in it with the mouse wheel; Zwopp joins everything
-  into one tall image. Scroll as fast as you like; a fixed sidebar, the scroll bar and
+  area that scrolls; on Windows Zwopp then scrolls it by itself to the end, also sideways
+  and row by row if the content is wider than the area, and puts the pointer back
+  afterwards. Move the mouse to take over and scroll on with the wheel yourself (on macOS
+  and Linux you always do). Zwopp joins everything into one tall image. Scroll as fast as you like; a fixed sidebar, the scroll bar and
   rounded window corners are left out. If the bar next to the area says you scrolled too
   far, scroll back a little. **Done** (or the hotkey again) ends it.
 - **GIF:** for short click sequences. Select the area, then click through what you want

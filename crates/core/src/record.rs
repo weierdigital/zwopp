@@ -9,8 +9,34 @@ use image::{Rgba, RgbaImage};
 
 use crate::Result;
 
+pub mod autoscroll;
+mod mosaic;
 mod panorama;
 
+pub use mosaic::Mosaic;
+
+/// Rows and columns at the corners of a joined image that may show a
+/// window's rounded corner.
+const CORNER: u32 = 12;
+
+/// Fills in the window's rounded corners that the region may show at the
+/// corners of a joined image: where a row at the top or bottom is one plain
+/// colour inside, its ends get that colour too. Rows with more inside (an
+/// image, a border) are left alone.
+fn fill_corners(image: &mut RgbaImage) {
+    let (width, height) = image.dimensions();
+    if width <= 4 * CORNER || height <= 2 * CORNER {
+        return;
+    }
+    for y in (0..CORNER).chain(height - CORNER..height) {
+        let colour = *image.get_pixel(CORNER, y);
+        if (CORNER..width - CORNER).all(|x| *image.get_pixel(x, y) == colour) {
+            for x in (0..CORNER).chain(width - CORNER..width) {
+                image.put_pixel(x, y, colour);
+            }
+        }
+    }
+}
 pub use panorama::{MAX_PANORAMA_HEIGHT, Panorama, Step};
 
 /// The longest GIF recording.
@@ -182,6 +208,31 @@ fn blend(frame: &mut RgbaImage, x: i32, y: i32, color: Rgba<u8>, alpha: f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rounded_corners_are_filled_where_the_rows_are_plain() {
+        // White rows, a dark rounded corner top left and bottom right, and a
+        // last row with a line along it, which stays as it is.
+        let mut image = RgbaImage::from_fn(100, 40, |x, y| {
+            if y == 39 && x % 2 == 0 {
+                Rgba([0, 0, 255, 255])
+            } else if x + y < 6 || (y <= 38 && (99 - x) + (38 - y) < 6) {
+                Rgba([20, 20, 20, 255])
+            } else {
+                Rgba([255, 255, 255, 255])
+            }
+        });
+        let line = *image.get_pixel(0, 39);
+        fill_corners(&mut image);
+        for (x, y, p) in image.enumerate_pixels() {
+            let expected = if y == 39 && x % 2 == 0 {
+                line
+            } else {
+                Rgba([255, 255, 255, 255])
+            };
+            assert_eq!(*p, expected, "pixel {x}, {y}");
+        }
+    }
 
     #[test]
     fn gif_frames_store_only_what_changed() {

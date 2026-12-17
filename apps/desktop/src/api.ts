@@ -213,8 +213,11 @@ export const cancelRecording = () => invoke<void>("cancel_recording");
 export interface RecordingProgress {
   mode: RecordingMode;
   seconds: number;
-  /** Panorama: the height joined so far. */
+  /** Panorama: the size joined so far. */
+  width: number;
   height: number;
+  /** Panorama: Zwopp scrolls by itself; moving the mouse takes over. */
+  auto: boolean;
   /** Panorama: scrolled too far at once, the last frames do not fit on. */
   lost: boolean;
   /** The limit is reached; the recording ends by itself. */

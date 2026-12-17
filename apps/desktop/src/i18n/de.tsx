@@ -42,6 +42,7 @@ export const de = {
       panorama: "Panorama",
       gif: "GIF-Aufnahme",
       scroll: "Jetzt im Bereich nach unten scrollen",
+      auto: (size: string) => `Scrollt von selbst · ${size} · Maus bewegen = selbst scrollen`,
       lost: "Zu weit gescrollt – ein Stück zurück",
       fullPanorama: "Maximale Höhe erreicht",
       fullGif: "Maximale Länge erreicht",
@@ -49,6 +50,8 @@ export const de = {
       doneTitle: (shortcut: string) => `Aufnahme beenden und speichern${shortcut ? ` (${shortcut})` : ""}`,
       cancel: "Abbrechen",
       pixels: (height: number) => `${height.toLocaleString("de-DE")} px`,
+      size: (width: number, height: number) =>
+        `${width.toLocaleString("de-DE")} × ${height.toLocaleString("de-DE")} px`,
     },
   },
 

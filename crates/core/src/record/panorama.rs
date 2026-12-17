@@ -92,8 +92,10 @@ pub struct Panorama {
     /// Per row of the region: in how many compared pairs it stood still
     /// while the content moved (a fixed header or footer).
     still_rows: Vec<u32>,
-    /// ... and in how many it clearly moved along with the content.
+    /// ... in how many it clearly moved along with the content ...
     moving_rows: Vec<u32>,
+    /// ... and in how many it looked the same either way (a plain row).
+    plain_rows: Vec<u32>,
     pairs: u32,
 }
 
@@ -115,6 +117,7 @@ impl Panorama {
             columns: vec![Column::default(); width],
             still_rows: vec![0; height],
             moving_rows: vec![0; height],
+            plain_rows: vec![0; height],
             pairs: 0,
         }
     }
@@ -238,8 +241,9 @@ impl Panorama {
         let rows = rows.min(MAX_PANORAMA_HEIGHT as usize);
         pixels.truncate(rows * stride);
 
-        let image = RgbaImage::from_raw(self.width as u32, rows as u32, pixels)
+        let mut image = RgbaImage::from_raw(self.width as u32, rows as u32, pixels)
             .expect("the panorama holds whole rows");
+        super::fill_corners(&mut image);
         let (left, right) = self.content_columns(&image, start..start + self.body_rows());
         if (left, right) == (0, self.width) {
             image
@@ -321,8 +325,10 @@ impl Panorama {
             let still = same_place * 100 >= self.width * 95
                 && (row_moved.is_none() || moved_along * 10 < self.width * 9);
             self.still_rows[r] += u32::from(still);
-            self.moving_rows[r] +=
-                u32::from(same_place * 100 < self.width * 95 && moved_along * 10 >= self.width * 9);
+            let moved = moved_along * 10 >= self.width * 9;
+            let stayed = same_place * 100 >= self.width * 95;
+            self.moving_rows[r] += u32::from(!stayed && moved);
+            self.plain_rows[r] += u32::from(stayed && moved);
         }
         self.pairs += 1;
     }
@@ -331,7 +337,8 @@ impl Panorama {
     /// (a header's empty part) looks the same either way; it only counts as
     /// moving once it was seen to.
     fn is_still_row(&self, r: usize) -> bool {
-        self.pairs > 0 && (self.moving_rows[r] == 0 || self.still_rows[r] > self.moving_rows[r])
+        let (still, moving) = (self.still_rows[r], self.moving_rows[r]);
+        still > moving || (moving == 0 && self.plain_rows[r] > 0)
     }
 
     fn leading_still_rows(&self) -> usize {
@@ -538,7 +545,7 @@ impl Row {
 
 /// How far the content moved up from `before` to `now`, judged by the
 /// columns that changed and the rows between those that stayed in place.
-fn find_shift(before: &RgbaImage, now: &RgbaImage) -> Option<usize> {
+pub(super) fn find_shift(before: &RgbaImage, now: &RgbaImage) -> Option<usize> {
     let columns = moving_columns(before, now);
     let rows_now = rows(now, &columns);
     let rows_before = rows(before, &columns);

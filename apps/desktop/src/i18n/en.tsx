@@ -39,6 +39,7 @@ export const en: Messages = {
       panorama: "Panorama",
       gif: "GIF recording",
       scroll: "Now scroll down in the area",
+      auto: (size: string) => `Scrolling by itself · ${size} · move the mouse to scroll yourself`,
       lost: "Scrolled too far – go back a bit",
       fullPanorama: "Maximum height reached",
       fullGif: "Maximum length reached",
@@ -46,6 +47,8 @@ export const en: Messages = {
       doneTitle: (shortcut: string) => `Stop and save the recording${shortcut ? ` (${shortcut})` : ""}`,
       cancel: "Cancel",
       pixels: (height: number) => `${height.toLocaleString("en-US")} px`,
+      size: (width: number, height: number) =>
+        `${width.toLocaleString("en-US")} × ${height.toLocaleString("en-US")} px`,
     },
   },
 

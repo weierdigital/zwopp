@@ -16,6 +16,7 @@ use tauri::{
     WebviewWindowBuilder,
 };
 use zwopp_core::capture::{DesktopRect, Region};
+use zwopp_core::record::autoscroll::{self, Outcome};
 use zwopp_core::record::{self, GifRecorder, Panorama, Step};
 
 use crate::capture::{self, Capture};
@@ -27,7 +28,7 @@ const PROGRESS_EVENT: &str = "recording:progress";
 /// Width of the frame around the region, in logical pixels (as in styles.css).
 const BORDER: f64 = 3.0;
 /// Size of the recording bar, in logical pixels.
-const BAR_SIZE: (f64, f64) = (460.0, 52.0);
+const BAR_SIZE: (f64, f64) = (560.0, 52.0);
 const BAR_GAP: i32 = 8;
 /// How often the mouse buttons are checked during a GIF recording.
 const CLICK_POLL: Duration = Duration::from_millis(10);
@@ -66,8 +67,11 @@ pub struct Recording {
 struct Progress {
     mode: Mode,
     seconds: f64,
-    /// Panorama: the height joined so far.
+    /// Panorama: the size joined so far.
+    width: u32,
     height: u32,
+    /// Panorama: Zwopp scrolls by itself.
+    auto: bool,
     /// Panorama: the last frames did not fit on, the user scrolled too fast.
     lost: bool,
     /// The limit (height or duration) is reached; it stops by itself.
@@ -155,7 +159,7 @@ fn record(
     let start = Instant::now();
     let first = region.capture().map_err(err)?;
     let mut last_progress = Instant::now();
-    let mut progress = |height: u32, lost: bool, full: bool| {
+    let mut progress = |width: u32, height: u32, lost: bool, full: bool, auto: bool| {
         if full || last_progress.elapsed() >= Duration::from_millis(200) {
             last_progress = Instant::now();
             let _ = app.emit_to(
@@ -164,7 +168,9 @@ fn record(
                 Progress {
                     mode,
                     seconds: start.elapsed().as_secs_f64(),
+                    width,
                     height,
+                    auto,
                     lost,
                     full,
                 },
@@ -174,7 +180,22 @@ fn record(
 
     match mode {
         Mode::Panorama => {
-            let mut panorama = Panorama::new(&first);
+            let width = first.width();
+            // Zwopp scrolls by itself where it can; the user takes over by
+            // moving the mouse, or scrolls by hand where it cannot.
+            let mut panorama = if autoscroll::supported() {
+                let mut screen = autoscroll::Screen::new(region, stop, |width, height| {
+                    progress(width, height, false, false, true);
+                });
+                let outcome = autoscroll::run(&mut screen);
+                screen.restore();
+                match outcome.map_err(err)? {
+                    Outcome::Done(image) => return Ok(Capture::Still(image)),
+                    Outcome::Manual(panorama) => panorama,
+                }
+            } else {
+                Panorama::new(&first)
+            };
             // Single frames can be refused (caught half drawn); only a run
             // of them means the user scrolled too far at once.
             let mut refused = 0;
@@ -186,11 +207,17 @@ fn record(
                     Step::Lost => refused += 1,
                     Step::Same => {}
                     Step::Full => {
-                        progress(panorama.height(), false, true);
+                        progress(width, panorama.height(), false, true, false);
                         break;
                     }
                 }
-                progress(panorama.height(), refused >= LOST_AFTER, false);
+                progress(
+                    width,
+                    panorama.height(),
+                    refused >= LOST_AFTER,
+                    false,
+                    false,
+                );
             }
             Ok(Capture::Still(panorama.finish()))
         }
@@ -251,7 +278,7 @@ fn record(
             while !stop.load(Ordering::Relaxed) {
                 std::thread::sleep(mode.interval());
                 if start.elapsed() >= limit {
-                    progress(0, false, true);
+                    progress(0, 0, false, true, false);
                     break;
                 }
                 let frame = match region.capture() {
@@ -262,7 +289,7 @@ fn record(
                     }
                 };
                 let _ = frames.try_send((Some(frame), start.elapsed().as_millis() as u64));
-                progress(0, false, false);
+                progress(0, 0, false, false, false);
             }
             watching.store(false, Ordering::Relaxed);
             let _ = watcher.join();

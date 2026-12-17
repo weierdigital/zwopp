@@ -37,7 +37,23 @@ same way: pick an area of the screen.
    that never move with the content are a fixed header or footer and appear once;
    columns at the sides that do not (a scroll bar, a fixed sidebar) are cut off, a plain
    margin of the page next to the content stays. The bar only says "scrolled too far"
-   after four refused frames in a row. Only scrolling down; up to 30 000 px.
+   after four refused frames in a row. Only scrolling down; up to 30 000 px. Where a row
+   at the top or bottom is plain inside, its ends take that colour, so a window's rounded
+   corners do not show at the corners of the image.
+7. **Auto-scroll is the default** (`record::autoscroll`, Windows for now; elsewhere the
+   user scrolls by hand as before). The pointer is put in the middle of the area and the
+   wheel turned with `SendInput`; after each step Zwopp waits until two frames in a row
+   hardly differ, measures the shift and sizes the next step to move about 45 % of the
+   area. A step without an overlap is undone and the steps get smaller; two steps that
+   move nothing mean the edge. A first step sideways shows the direction: content that
+   only goes down is joined by `Panorama` from every frame, so moving the mouse hands
+   over to scrolling by hand without a seam; content that also goes sideways is scanned
+   like a lawn mower (to the left edge, a row to the right, a step down, back) and joined
+   by `record::Mosaic` at the measured places, each pixel from the frame where it lies
+   furthest from the edges and away from the pointer's row and column (hover effects).
+   Rows and columns that stay while the content moves (fixed header, sidebar, scroll
+   bars) are left out there, up to 30 000 px a side. Moving the mouse ends it. The
+   pointer goes back where it was.
 4. **GIFs** (`record::GifRecorder`, `gif` crate): each frame stores only the rectangle
    that changed, identical frames lengthen the previous one; encoding runs on its own
    thread and frames that do not fit into its queue are skipped. The mouse pointer is
