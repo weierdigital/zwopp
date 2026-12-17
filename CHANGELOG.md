@@ -5,6 +5,18 @@ from its section here, so each release starts with a `## <version>` heading. A p
 on a line of its own (`![…](docs/media/…)`) shows on the release page; the update
 offer in the app leaves it out.
 
+## Unreleased
+
+### Panorama
+
+- **Reliable at any scrolling speed:** Zwopp now uses every frame, also while a page
+  scrolls smoothly, and checks each join pixel by pixel. Fast scrolling, continuous
+  scrolling and pages with a spinner or blinking cursor no longer get lost, and rows are
+  no longer doubled or missing at the seams.
+- **No stray pixels:** rounded window corners, floating buttons and a header that only
+  sticks once scrolled no longer show up in the middle of the image; a fixed sidebar and
+  the scroll bar are cut off.
+
 ## 1.6.0
 
 Crop and extend a screenshot right at its frame, like in a paint program.

@@ -63,8 +63,9 @@ The bar at the bottom of the screen switches the **mode** (also with ← / → o
 - **Screenshot:** as described here.
 - **Panorama:** for content longer than the screen, e.g. a web page or a chat. Select the
   area that scrolls, then scroll down in it with the mouse wheel; Zwopp joins everything
-  into one tall image. If the bar next to the area says you scrolled too far, scroll back
-  a little. **Done** (or the hotkey again) ends it.
+  into one tall image. Scroll as fast as you like; a fixed sidebar, the scroll bar and
+  rounded window corners are left out. If the bar next to the area says you scrolled too
+  far, scroll back a little. **Done** (or the hotkey again) ends it.
 - **GIF:** for short click sequences. Select the area, then click through what you want
   to show; the mouse pointer and clicks are recorded. **Done** (or the hotkey) saves the
   GIF, at most 60 seconds. Copy it (Windows), drag it or export it to send it; it stays
