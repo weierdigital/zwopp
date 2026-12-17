@@ -136,6 +136,10 @@ drags the image. Now and then a tip at the bottom explains something useful, onc
 Drawing outside the screenshot grows the canvas (with a transparent background). Mark an
 area with the select tool and press **Del** to delete what is in it.
 
+To crop, drag the small squares on the dashed frame around the image, like in a paint
+program: an edge pulled inwards cuts that part off (dragging it back out does not restore
+it), an edge pulled outwards adds transparent space. The image itself is never scaled.
+
 ### Quick styles
 
 A quick style stores a tool's colour, size and shape under a name. Set up a style, then

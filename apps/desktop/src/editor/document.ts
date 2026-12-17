@@ -5,7 +5,7 @@
 import { encodeMask, isMask, maskBitmap, type Mask } from "./mask";
 import type { StampKind } from "./stamps";
 
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 export interface Rect {
   x: number;
@@ -203,6 +203,12 @@ export interface EditorDocument {
   objects: Shape[];
   /** Blocks; members reference them via `Shape.group`. */
   groups: Group[];
+  /**
+   * Output area set by dragging the edges of the frame (in image px). Omitted
+   * = image plus shapes. Anything outside is cut off; parts of it not covered
+   * by image or shapes are transparent.
+   */
+  area?: Rect;
 }
 
 export const LINE_HEIGHT = 1.2;
@@ -267,8 +273,8 @@ export function createDocument(width: number, height: number): EditorDocument {
  */
 export function loadDocument(stored: unknown, width: number, height: number): EditorDocument {
   const doc = stored as (Partial<Omit<EditorDocument, "schemaVersion">> & { schemaVersion?: number }) | null;
-  // Version 3 only added optional fields and shape types: older documents are valid as they are.
-  const known = [1, 2, SCHEMA_VERSION];
+  // Versions 3 and 4 only added optional fields and shape types: older documents are valid as they are.
+  const known = [1, 2, 3, SCHEMA_VERSION];
   if (!doc || !Array.isArray(doc.objects) || !known.includes(doc.schemaVersion ?? 0)) {
     return createDocument(width, height);
   }
@@ -285,7 +291,13 @@ export function loadDocument(stored: unknown, width: number, height: number): Ed
     layers,
     objects: doc.objects.map((s) => (layerIds.has(s.layer) ? s : { ...s, layer: layers[0].id })),
     groups: Array.isArray(doc.groups) ? doc.groups : [],
+    ...(isRect(doc.area) && doc.area.width >= 1 && doc.area.height >= 1 && { area: doc.area }),
   });
+}
+
+function isRect(value: unknown): value is Rect {
+  const r = value as Rect | null;
+  return !!r && [r.x, r.y, r.width, r.height].every((v) => typeof v === "number" && Number.isFinite(v));
 }
 
 /** A freehand line through `points` (image px), its points relative to its box. */
@@ -509,8 +521,43 @@ export function magnifierFor(source: Rect, imageWidth: number): Rect {
   return { x, y: source.y + source.height / 2 - height / 2, width, height };
 }
 
-/** Everything that ends up in the exported image: remaining image plus shapes. */
+/**
+ * Sets the output area, as when dragging the frame's edges. Moving an edge
+ * inwards cuts off for good: the image outside is deleted and shapes lying
+ * completely outside are removed, so dragging the edge back out only adds
+ * empty (transparent) space.
+ */
+export function cropTo(doc: EditorDocument, area: Rect): EditorDocument {
+  const x = Math.round(area.x);
+  const y = Math.round(area.y);
+  const next: Rect = {
+    x,
+    y,
+    width: Math.max(1, Math.round(area.x + area.width) - x),
+    height: Math.max(1, Math.round(area.y + area.height) - y),
+  };
+  const { width, height } = doc.canvas;
+  const outside = [
+    { x: 0, y: 0, width, height: next.y },
+    { x: 0, y: next.y + next.height, width, height: height - next.y - next.height },
+    { x: 0, y: next.y, width: next.x, height: next.height },
+    { x: next.x + next.width, y: next.y, width: width - next.x - next.width, height: next.height },
+  ]
+    .map((r) => clampRect(r, width, height))
+    .filter((r) => r.width > 0 && r.height > 0);
+  const overlaps = (r: Rect) =>
+    r.x < next.x + next.width && r.x + r.width > next.x && r.y < next.y + next.height && r.y + r.height > next.y;
+  return pruneGroups({
+    ...doc,
+    erased: [...doc.erased, ...outside],
+    objects: doc.objects.filter((s) => overlaps(shapeBounds(s))),
+    area: next,
+  });
+}
+
+/** Everything that ends up in the exported image: the set area, or remaining image plus shapes. */
 export function contentBounds(doc: EditorDocument): Rect | null {
+  if (doc.area) return doc.area;
   return visibleShapes(doc).reduce<Rect | null>((acc, s) => unionRect(acc, shapeBounds(s)), imageBounds(doc));
 }
 

@@ -5,7 +5,7 @@ import { STAMP_BOX, STAMP_DRAWINGS, STAMPS } from "./stamps";
 import { SIZES, stampSize, stylePatch } from "./tools";
 
 const doc = (objects: Shape[]): EditorDocument => ({
-  schemaVersion: 3,
+  schemaVersion: 4,
   canvas: { width: 100, height: 100 },
   erased: [],
   layers: [{ id: "l", name: "Original", visible: true, locked: false }],
