@@ -4,6 +4,7 @@ import {
   clampRect,
   contentBounds,
   createDocument,
+  cropTo,
   eraseArea,
   imageBounds,
   loadDocument,
@@ -143,5 +144,36 @@ describe("erasing and bounds", () => {
     expect(bounds.y).toBeLessThan(-20);
     expect(bounds.x + bounds.width).toBe(100);
     expect(bounds.y + bounds.height).toBe(50);
+  });
+});
+
+describe("cropping with the frame", () => {
+  const doc = createDocument(100, 50);
+
+  it("cuts off the image outside the new area for good", () => {
+    const cropped = cropTo(doc, { x: 20, y: 0, width: 80, height: 50 });
+    expect(cropped.area).toEqual({ x: 20, y: 0, width: 80, height: 50 });
+    expect(imageBounds(cropped)).toEqual({ x: 20, y: 0, width: 80, height: 50 });
+    // Dragging the edge back out adds empty space; the image stays cut.
+    const widened = cropTo(cropped, { x: -30, y: 0, width: 130, height: 50 });
+    expect(contentBounds(widened)).toEqual({ x: -30, y: 0, width: 130, height: 50 });
+    expect(imageBounds(widened)).toEqual({ x: 20, y: 0, width: 80, height: 50 });
+  });
+
+  it("adds empty space beyond the image", () => {
+    const grown = cropTo(doc, { x: -10, y: -10, width: 120, height: 70 });
+    expect(grown.erased).toEqual([]);
+    expect(contentBounds(grown)).toEqual({ x: -10, y: -10, width: 120, height: 70 });
+  });
+
+  it("removes shapes lying completely outside", () => {
+    const d = cropTo(addShape(addShape(doc, rect), arrow), { x: 5, y: 0, width: 95, height: 50 });
+    expect(d.objects.map((s) => s.id)).toEqual(["a1"]);
+  });
+
+  it("keeps the area when saved and loaded", () => {
+    const cropped = cropTo(doc, { x: 10.4, y: 5, width: 50, height: 20 });
+    expect(loadDocument(JSON.parse(JSON.stringify(cropped)), 100, 50).area).toEqual({ x: 10, y: 5, width: 50, height: 20 });
+    expect(loadDocument({ ...doc, area: { x: 0, y: 0, width: 0, height: 5 } }, 100, 50).area).toBeUndefined();
   });
 });

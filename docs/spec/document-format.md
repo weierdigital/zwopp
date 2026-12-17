@@ -1,6 +1,6 @@
 # Annotation document format (`document.json`)
 
-Version: **3** · Status: stable (version 1 and 2 documents are read as they are, see below)
+Version: **4** · Status: stable (version 1 to 3 documents are read as they are, see below)
 
 Each library item may have a `document.json` next to its `original.png`. It describes all
 annotations as vector objects, so they stay editable and the original stays untouched.
@@ -14,6 +14,7 @@ The TypeScript source of truth is
 - The **output area** is the bounding box of what is left of the image (after `erased`)
   plus all shapes. Everything in it that is not covered is transparent. Drawing outside
   the image therefore enlarges the output; deleting an edge strip shrinks it.
+  If `area` is set, it is the output area instead, and anything outside it is cut off.
 - Colours are CSS hex strings (`#rrggbb`).
 - `objects` are painted in order; the last one is on top.
 - Readers must reject documents with an unknown `schemaVersion` (the editor then starts
@@ -24,12 +25,13 @@ The TypeScript source of truth is
 
 | Field | Type | Description |
 |---|---|---|
-| `schemaVersion` | `3` | Format version |
+| `schemaVersion` | `4` | Format version |
 | `canvas` | `{ width, height }` | Size of `original.png` |
 | `erased` | `Rect[]` | Deleted areas of the image (transparent); shapes are not affected |
 | `layers` | `Layer[]` | Layers above the screenshot, bottom to top; at least one |
 | `objects` | `Shape[]` | Annotations |
 | `groups` | `Group[]` | Blocks (optional, default `[]`) |
+| `area` | `Rect` | Output area set by dragging the frame's edges (optional, whole pixels, at least 1 × 1) |
 
 `Group` = `{ id, name, frame }` with `frame` = `{ stroke, strokeWidth, padding }` or `null`.
 A shape with `group` set is a member of that block; members are selected, moved and scaled
@@ -50,6 +52,12 @@ named "Ebene 1" (early version 2 documents) is renamed to "Original".
 `background`, `tail`) and the `ellipse`, `step`, `emoji` and `magnify` types; `stamp`
 came later within version 3 (Zwopp 1.0 keeps such shapes but does not draw them). Their defaults reproduce version 2, so version 2 documents need no migration; they are
 saved as version 3 on the next change.
+
+**Version 4** only added the optional `area`. The editor sets it when an edge or corner of
+the output frame is dragged: moving an edge inwards deletes the image outside (adds it to
+`erased`) and removes shapes lying completely outside, so it is not restored by dragging
+the edge back out; moving it outwards adds transparent space. Version 3 documents need no
+migration.
 
 `Rect` = `{ x, y, width, height }`.
 

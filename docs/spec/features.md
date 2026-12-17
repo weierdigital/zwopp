@@ -57,7 +57,8 @@ see [document-format.md](document-format.md). Changes are saved automatically.
 | Highlighter | Rectangle marker, multiply blend | ✅ (1) |
 | Blur / pixelate | Pixelates the original underneath | ✅ (1) |
 | Draw outside the image | Canvas grows automatically, new area is transparent | ✅ (1) |
-| Delete area | Mark an area with the select tool, press Del: image becomes transparent there, shapes inside are removed; edge strips shrink the image (replaces cropping) | ✅ (1) |
+| Delete area | Mark an area with the select tool, press Del: image becomes transparent there, shapes inside are removed; edge strips shrink the image | ✅ (1) |
+| Crop and extend | Handles on the edges and corners of the output frame: dragging inwards cuts off for good, outwards adds transparent space; the image is not scaled | ✅ |
 | Undo / redo | Ctrl+Z / Ctrl+Y | ✅ (1) |
 | Layers panel | Every element is listed and selectable (also pixelate areas); the bottom layer "Original" holds the screenshot and always stays; further layers are only created by the user and can be renamed, hidden, locked, deleted and reordered; elements move between layers by drag and drop | ✅ (1) |
 | Paste as block | Pasted content (several elements, e.g. a whole screenshot with annotations) becomes one block in the active layer, not a new layer | ✅ (1) |

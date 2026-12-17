@@ -83,12 +83,12 @@ describe("version 3 documents", () => {
       objects: [arrow(), rect()],
     };
     const doc = loadDocument(stored, 100, 50);
-    expect(doc.schemaVersion).toBe(3);
+    expect(doc.schemaVersion).toBe(4);
     expect(doc.objects).toEqual(stored.objects);
   });
 
   it("reject unknown versions", () => {
-    expect(loadDocument({ schemaVersion: 4, objects: [arrow()] }, 100, 50).objects).toEqual([]);
+    expect(loadDocument({ schemaVersion: 5, objects: [arrow()] }, 100, 50).objects).toEqual([]);
   });
 });
 

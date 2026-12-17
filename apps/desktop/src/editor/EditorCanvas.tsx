@@ -24,6 +24,7 @@ import {
   penShape,
   textPadding,
   contentBounds,
+  cropTo,
   visibleShapes,
   imageBounds,
   newId,
@@ -126,6 +127,19 @@ const MARGIN = 80;
 const SELECTION = "#2f80ed";
 /** Colour emoji fonts of Windows, macOS and Linux. */
 const EMOJI_FONT = "'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', sans-serif";
+/** Handles on the output frame: which edges each one moves, and its cursor. */
+const CROP_HANDLES: { id: string; left?: true; right?: true; top?: true; bottom?: true; cursor: string }[] = [
+  { id: "nw", left: true, top: true, cursor: "nwse-resize" },
+  { id: "n", top: true, cursor: "ns-resize" },
+  { id: "ne", right: true, top: true, cursor: "nesw-resize" },
+  { id: "e", right: true, cursor: "ew-resize" },
+  { id: "se", right: true, bottom: true, cursor: "nwse-resize" },
+  { id: "s", bottom: true, cursor: "ns-resize" },
+  { id: "sw", left: true, bottom: true, cursor: "nesw-resize" },
+  { id: "w", left: true, cursor: "ew-resize" },
+];
+/** Edge length of a frame handle, in screen px. */
+const CROP_HANDLE = 9;
 /** Minimum drag distance in screen px before a drag counts. */
 const MIN_DRAG = 4;
 const RECT_ANCHORS = [
@@ -442,6 +456,10 @@ export const EditorCanvas = forwardRef<CanvasHandle, Props>(function EditorCanva
   const contentRef = useRef<Konva.Layer>(null);
   const shapesRef = useRef<Konva.Group>(null);
   const boundsRef = useRef<Konva.Rect>(null);
+  const cropHandlesRef = useRef<Konva.Group>(null);
+  const outsideRef = useRef<Konva.Shape>(null);
+  /** Set while an edge of the frame is dragged, so its cursor stays. */
+  const cropping = useRef(false);
   const checkerRef = useRef<Konva.Rect>(null);
   const transformerRef = useRef<Konva.Transformer>(null);
   const textInput = useRef<HTMLTextAreaElement>(null);
@@ -602,6 +620,7 @@ export const EditorCanvas = forwardRef<CanvasHandle, Props>(function EditorCanva
 
   /** Exact bounds of the output: what is left of the image plus all shapes. */
   const outputBounds = (): Rect | null => {
+    if (doc.area) return doc.area;
     const stage = stageRef.current;
     const shapes = shapesRef.current;
     let bounds = imageBounds(doc);
@@ -673,7 +692,64 @@ export const EditorCanvas = forwardRef<CanvasHandle, Props>(function EditorCanva
       if (bounds) node.setAttrs(bounds);
       node.getLayer()?.batchDraw();
     }
+    // Handles on the frame's edges and corners for cropping and enlarging.
+    const handles = cropHandlesRef.current;
+    if (handles) {
+      handles.visible(!!bounds && !editing && !draft);
+      if (bounds) {
+        const size = CROP_HANDLE / scale;
+        for (const h of CROP_HANDLES) {
+          const node = handles.findOne(`.crop-${h.id}`);
+          const x = h.left ? bounds.x : h.right ? bounds.x + bounds.width : bounds.x + bounds.width / 2;
+          const y = h.top ? bounds.y : h.bottom ? bounds.y + bounds.height : bounds.y + bounds.height / 2;
+          node?.setAttrs({ x: x - size / 2, y: y - size / 2, width: size, height: size, strokeWidth: 1 / scale });
+        }
+      }
+    }
+    // Shapes outside a set area are cut off: shade them.
+    outsideRef.current?.visible(!!doc.area);
+    outsideRef.current?.getLayer()?.batchDraw();
   });
+
+  /** Drags an edge or corner of the output frame; inwards crops, outwards adds empty space. */
+  const startCrop = (handle: (typeof CROP_HANDLES)[number], e: KonvaEventObject<MouseEvent>) => {
+    e.cancelBubble = true;
+    if (e.evt.button !== 0) return;
+    const start = outputBounds();
+    const container = stageRef.current?.container();
+    if (!start || !container) return;
+    const before = doc;
+    cropping.current = true;
+    const box = container.getBoundingClientRect();
+    const toImage = (ev: MouseEvent) => ({
+      x: (ev.clientX - box.left - offsetX) / scale,
+      y: (ev.clientY - box.top - offsetY) / scale,
+    });
+    const origin = toImage(e.evt);
+    let area: Rect | null = null;
+    const move = (ev: MouseEvent) => {
+      const p = toImage(ev);
+      const dx = Math.round(p.x - origin.x);
+      const dy = Math.round(p.y - origin.y);
+      let [x1, y1, x2, y2] = [start.x, start.y, start.x + start.width, start.y + start.height];
+      if (handle.left) x1 = Math.min(x1 + dx, x2 - 1);
+      if (handle.right) x2 = Math.max(x2 + dx, x1 + 1);
+      if (handle.top) y1 = Math.min(y1 + dy, y2 - 1);
+      if (handle.bottom) y2 = Math.max(y2 + dy, y1 + 1);
+      area = { x: x1, y: y1, width: x2 - x1, height: y2 - y1 };
+      onPreview({ ...before, area });
+    };
+    const up = () => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+      cropping.current = false;
+      container.style.cursor = "";
+      if (area) onCommit(cropTo(before, area));
+      else onCancelPreview();
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+  };
 
   // Attach the transformer to the selection. A single arrow uses its
   // end-point handles instead.
@@ -1415,6 +1491,21 @@ export const EditorCanvas = forwardRef<CanvasHandle, Props>(function EditorCanva
           {draft && renderShape(draft, true)}
         </Layer>
         <Layer>
+          {/* Everything outside a set area is cut off on saving: shade it. */}
+          <KonvaShape
+            ref={outsideRef}
+            listening={false}
+            fill="rgba(0,0,0,0.45)"
+            sceneFunc={(ctx, shape) => {
+              const a = doc.area;
+              if (!a) return;
+              const far = 1e6;
+              ctx.beginPath();
+              ctx.rect(-far, -far, far * 2, far * 2);
+              ctx.rect(a.x, a.y + a.height, a.width, -a.height);
+              ctx.fillShape(shape);
+            }}
+          />
           <KonvaRect
             ref={boundsRef}
             stroke="#8a8a8a"
@@ -1460,6 +1551,27 @@ export const EditorCanvas = forwardRef<CanvasHandle, Props>(function EditorCanva
           {anchors}
           {tailHandle}
           {sourceHandle}
+          <Group ref={cropHandlesRef}>
+            {CROP_HANDLES.map((h) => (
+              <KonvaRect
+                key={h.id}
+                name={`crop-${h.id}`}
+                fill="#ffffff"
+                stroke="#5a5a5a"
+                hitStrokeWidth={6 / scale}
+                onMouseDown={(e) => startCrop(h, e)}
+                onMouseEnter={(e) => {
+                  const container = e.target.getStage()?.container();
+                  if (container) container.style.cursor = h.cursor;
+                }}
+                onMouseLeave={(e) => {
+                  if (cropping.current) return;
+                  const container = e.target.getStage()?.container();
+                  if (container) container.style.cursor = "";
+                }}
+              />
+            ))}
+          </Group>
         </Layer>
       </Stage>
       {editing && editingShape && (
