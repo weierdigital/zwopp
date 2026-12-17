@@ -31,6 +31,8 @@ const BAR_SIZE: (f64, f64) = (460.0, 52.0);
 const BAR_GAP: i32 = 8;
 /// How often the mouse buttons are checked during a GIF recording.
 const CLICK_POLL: Duration = Duration::from_millis(10);
+/// Refused panorama frames in a row before the bar says to scroll back.
+const LOST_AFTER: u32 = 4;
 /// How long a click stays visible in a GIF.
 const CLICK_SHOWN: Duration = Duration::from_millis(300);
 
@@ -173,29 +175,22 @@ fn record(
     match mode {
         Mode::Panorama => {
             let mut panorama = Panorama::new(&first);
-            let mut lost = false;
-            let mut previous = first;
+            // Single frames can be refused (caught half drawn); only a run
+            // of them means the user scrolled too far at once.
+            let mut refused = 0;
             while !stop.load(Ordering::Relaxed) {
                 std::thread::sleep(mode.interval());
                 let frame = region.capture().map_err(err)?;
-                // Only a frame that stands still: while an app scrolls
-                // smoothly or repaints, a capture can catch it half drawn.
-                let settled = frame == previous;
-                previous = frame;
-                if !settled {
-                    progress(panorama.height(), lost, false);
-                    continue;
-                }
-                match panorama.push(&previous) {
-                    Step::Added(_) => lost = false,
-                    Step::Lost => lost = true,
+                match panorama.push(&frame) {
+                    Step::Added(_) => refused = 0,
+                    Step::Lost => refused += 1,
                     Step::Same => {}
                     Step::Full => {
                         progress(panorama.height(), false, true);
                         break;
                     }
                 }
-                progress(panorama.height(), lost, false);
+                progress(panorama.height(), refused >= LOST_AFTER, false);
             }
             Ok(Capture::Still(panorama.finish()))
         }

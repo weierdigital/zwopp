@@ -21,16 +21,23 @@ same way: pick an area of the screen.
    15 for a GIF. A dashed frame (click-through) and a bar with progress, **Done** and
    cancel sit outside the area; on Windows they are also excluded from captures. The
    capture hotkey ends a recording too.
-3. **Panorama stitching** (`record::Panorama`) uses only frames that stand still (two
-   captures in a row alike), since apps that scroll smoothly are often caught half
-   drawn. It compares a frame with the last used one in the columns that changed, so a
-   sidebar or a window standing still in the area does not interfere, and hashes each
-   row in 16 vertical stripes, so the scroll bar's thumb only spoils its own stripe. Rows
-   that stay in place at the top and bottom are a fixed header or footer and are kept
-   once; in between, the shift is where at least 80 % of the stripes in the overlap match,
-   preferring the one with the most fully matching rows that are not one plain colour.
-   New rows go above the footer. Without a match (scrolled too far at once) the frame is
-   skipped and the bar says so. Only scrolling down; up to 30 000 px.
+3. **Panorama stitching** (`record::Panorama`) takes every frame, also those caught
+   while the app scrolls smoothly or repaints. A new frame is placed against the last
+   three: the shift is found in the columns that changed, hashing each row in 16
+   vertical stripes so a scroll bar's thumb only spoils its own stripe (at least 80 % of
+   the stripes in the overlap match, preferring the shift with the most fully matching
+   rows that are not one plain colour), and then checked pixel by pixel in the columns
+   that move with the content (90 % of the overlap's rows). Where the references
+   disagree, the place most rows support wins, so a frame caught half drawn is refused
+   or outvoted instead of breaking the chain. Every row of the page is then seen at
+   several heights of the area; each pixel takes the value most sightings agree on, and
+   a row is joined for good once it was seen alike at two heights, or when it scrolls
+   out of sight (best guess). Things that do not move with the content – a window's
+   rounded corner, a floating button, a spinner – are outvoted that way. Rows of the area
+   that never move with the content are a fixed header or footer and appear once;
+   columns at the sides that do not (a scroll bar, a fixed sidebar) are cut off, a plain
+   margin of the page next to the content stays. The bar only says "scrolled too far"
+   after four refused frames in a row. Only scrolling down; up to 30 000 px.
 4. **GIFs** (`record::GifRecorder`, `gif` crate): each frame stores only the rectangle
    that changed, identical frames lengthen the previous one; encoding runs on its own
    thread and frames that do not fit into its queue are skipped. The mouse pointer is
